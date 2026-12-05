@@ -5,6 +5,101 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#2D5BFF" />
   <title>OfficeDesk — Task & Problem Management</title>
+
+  <!-- ── AUTH VERIFICATION GATE (Blocks Direct / Unauthorized Access) ── -->
+  <script>
+    (function() {
+      // Local development bypass
+      if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+        return;
+      }
+
+      const TICKET_MAX_AGE_MS = 60 * 1000; // 60 seconds handoff window
+      const DASHBOARD_URL = "https://satijapaper.com/dashboard/";
+
+      // 1. If this tab was already verified in this session, allow it
+      if (sessionStorage.getItem('sp_officedesk_authorized') === 'true' || sessionStorage.getItem('sp_wms_authorized') === 'true') {
+        return;
+      }
+
+      let authorized = false;
+
+      // 2. Check localStorage handoff ticket (set when clicking from Dashboard)
+      try {
+        const rawTicket = localStorage.getItem('sp_officedesk_access_ticket') || localStorage.getItem('sp_wms_access_ticket');
+        if (rawTicket) {
+          const ticket = JSON.parse(rawTicket);
+          if (ticket && ticket.t && (Date.now() - ticket.t < TICKET_MAX_AGE_MS)) {
+            authorized = true;
+            if (ticket.u) {
+              sessionStorage.setItem('sp_officedesk_user_email', ticket.u);
+            }
+            localStorage.removeItem('sp_officedesk_access_ticket');
+            localStorage.removeItem('sp_wms_access_ticket');
+          }
+        }
+      } catch(e) {}
+
+      // 3. Fallback: Check auth_ticket in URL query params
+      if (!authorized) {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const authTicket = params.get('auth_ticket');
+          if (authTicket) {
+            const parts = atob(decodeURIComponent(authTicket)).split(':');
+            const ticketTime = parseInt(parts[0], 10);
+            const ticketUser = parts[1] || '';
+            if (ticketTime && (Date.now() - ticketTime < TICKET_MAX_AGE_MS)) {
+              authorized = true;
+              if (ticketUser) {
+                sessionStorage.setItem('sp_officedesk_user_email', ticketUser);
+              }
+            }
+          }
+        } catch(e) {}
+      }
+
+      // 4. Decision: If authorized, grant session and remove only auth_ticket
+      if (authorized) {
+        sessionStorage.setItem('sp_officedesk_authorized', 'true');
+        if (window.history && window.history.replaceState) {
+          const cleanParams = new URLSearchParams(window.location.search);
+          cleanParams.delete('auth_ticket');
+          const qs = cleanParams.toString();
+          const cleanUrl = window.location.pathname + (qs ? '?' + qs : '') + (window.location.hash || '');
+          window.history.replaceState(null, document.title, cleanUrl);
+        }
+      } else {
+        // NOT AUTHORIZED! Prevent UI rendering and kick to Dashboard login immediately
+        document.documentElement.style.display = 'none';
+        window.location.replace(DASHBOARD_URL);
+      }
+    })();
+  </script>
+
+  <!-- Security & Anti-DevTools Protection -->
+  <script>
+    (function() {
+      document.addEventListener('contextmenu', function(e) {
+        var tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+          e.preventDefault();
+          return false;
+        }
+      }, { capture: true });
+
+      document.addEventListener('keydown', function(e) {
+        if (
+          e.key === 'F12' ||
+          ((e.ctrlKey || e.metaKey) && e.shiftKey && ['I', 'i', 'J', 'j', 'C', 'c'].includes(e.key)) ||
+          ((e.ctrlKey || e.metaKey) && ['u', 'U', 's', 'S'].includes(e.key))
+        ) {
+          e.preventDefault();
+          return false;
+        }
+      }, { capture: true });
+    })();
+  </script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'><rect width='36' height='36' rx='8' fill='%232D5BFF'/><text x='18' y='24' text-anchor='middle' fill='white' font-size='20' font-weight='bold'>O</text></svg>" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
